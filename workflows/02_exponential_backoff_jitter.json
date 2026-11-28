@@ -1,0 +1,53 @@
+{
+  "name": "02 - Retry Exponential Backoff + Jitter",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "backoff-jitter",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "c3000001-0000-4000-8000-000000000001",
+      "name": "Webhook Backoff",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "backoff-jitter-id"
+    },
+    {
+      "parameters": {
+        "jsCode": "const sleep=ms=>new Promise(r=>setTimeout(r,ms));const out=[];for(const i of $input.all()){const p=i.json.body&&typeof i.json.body==='object'?i.json.body:i.json;let att=0,ok=false,st=0,errMsg='',data=null,delays=[];while(att<=3&&!ok){try{data=await this.helpers.httpRequest({method:'POST',url:'http://127.0.0.1:8001/api/ai-process',body:p,json:true,timeout:4000});ok=true;st=200;}catch(e){st=e.statusCode||e.response?.status||500;errMsg=e.message||'ERR';if(![408,429,500,502,503,504].includes(st)||att===3)break;const d=Math.round(Math.min(5000,350*Math.pow(2,att))*(0.75+Math.random()*0.5));delays.push(d);await sleep(d);att++;}}out.push({json:{dlq_required:!ok,success:ok,delays_ms:delays,workflow_id:$workflow.id||'wf_dlq',execution_id:$execution.id||'exec_local',retry_count:att,error_code:String(st),error_message:ok?'NONE':errMsg,payload_json:JSON.stringify(p),data}});}return out;"
+      },
+      "id": "c3000001-0000-4000-8000-000000000002",
+      "name": "Code Backoff Exponencial Jitter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Backoff": {
+      "main": [
+        [
+          {
+            "node": "Code Backoff Exponencial Jitter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,148 @@
+{
+  "name": "01 - Async Webhook onReceived + Payload Guard",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "intake-blindado",
+        "responseMode": "onReceived",
+        "responseData": "firstEntryJson",
+        "options": {}
+      },
+      "id": "b2000001-0000-4000-8000-000000000001",
+      "name": "Webhook Assincrono",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "webhookId": "intake-blindado-id"
+    },
+    {
+      "parameters": {
+        "jsCode": "const out=[];for(const i of $input.all()){const r=i.json.body&&typeof i.json.body==='object'?i.json.body:i.json;const id=typeof r.lead_id==='string'?r.lead_id.trim():'';const ph=typeof r.phone==='string'?r.phone.replace(/\\D/g,''):'';const ok=id.length>0&&ph.length>=10;out.push({json:{valid:ok,lead_id:id||'INVALID',phone:ph,rejection_reason:ok?null:'INVALID_PAYLOAD'}});}return out;"
+      },
+      "id": "b2000001-0000-4000-8000-000000000002",
+      "name": "Code Validar Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000001-0000-4000-8000-000000000003",
+      "name": "IF Payload Valido",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8001/api/ai-process",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({lead_id:$json.lead_id,phone:$json.phone}) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "b2000001-0000-4000-8000-000000000004",
+      "name": "HTTP Request Assincrono",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(i=>({json:{quarantined:true,reason:i.json.rejection_reason}}));"
+      },
+      "id": "b2000001-0000-4000-8000-000000000005",
+      "name": "Code Quarentena Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Assincrono": {
+      "main": [
+        [
+          {
+            "node": "Code Validar Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Validar Payload": {
+      "main": [
+        [
+          {
+            "node": "IF Payload Valido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Payload Valido": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request Assincrono",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code Quarentena Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

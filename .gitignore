@@ -1,0 +1,7 @@
+*.log
+.env
+.env.*
+*.db
+*.sqlite
+__pycache__/
+!.env.example

@@ -1,0 +1,160 @@
+{
+  "name": "03 - Full Resilience Pipeline + Postgres DLQ + Alert",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dlq-pipeline",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "d4000001-0000-4000-8000-000000000001",
+      "name": "Webhook DLQ Pipeline",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        200,
+        300
+      ],
+      "webhookId": "dlq-pipeline-id"
+    },
+    {
+      "parameters": {
+        "jsCode": "const sleep=ms=>new Promise(r=>setTimeout(r,ms));const out=[];for(const i of $input.all()){const p=i.json.body&&typeof i.json.body==='object'?i.json.body:i.json;let att=0,ok=false,st=0,errMsg='',data=null,delays=[];while(att<=3&&!ok){try{data=await this.helpers.httpRequest({method:'POST',url:'http://127.0.0.1:8001/api/ai-process',body:p,json:true,timeout:4000});ok=true;st=200;}catch(e){st=e.statusCode||e.response?.status||500;errMsg=e.message||'ERR';if(![408,429,500,502,503,504].includes(st)||att===3)break;const d=Math.round(Math.min(5000,350*Math.pow(2,att))*(0.75+Math.random()*0.5));delays.push(d);await sleep(d);att++;}}out.push({json:{dlq_required:!ok,success:ok,delays_ms:delays,workflow_id:$workflow.id||'wf_dlq',execution_id:$execution.id||'exec_local',retry_count:att,error_code:String(st),error_message:ok?'NONE':errMsg,payload_json:JSON.stringify(p),data}});}return out;"
+      },
+      "id": "d4000001-0000-4000-8000-000000000002",
+      "name": "Code Chamada Protegida",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.dlq_required }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d4000001-0000-4000-8000-000000000003",
+      "name": "IF Falha Definitiva",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8001/alert-sink",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow: $workflow.name, execution_id: $execution.id, payload: $json, ts: $now.toISO() }) }}",
+        "options": {
+          "timeout": 3000
+        }
+      },
+      "id": "d4000001-0000-4000-8000-000000000004",
+      "name": "Postgres Persistir DLQ",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8001/alert-sink",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({severity:'CRITICAL',dlq_id:$json.id,error_code:$('Code Chamada Protegida').item.json.error_code}) }}",
+        "options": {
+          "timeout": 5000,
+          "neverError": true
+        }
+      },
+      "id": "d4000001-0000-4000-8000-000000000005",
+      "name": "HTTP Request Alerta Critico",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook DLQ Pipeline": {
+      "main": [
+        [
+          {
+            "node": "Code Chamada Protegida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Chamada Protegida": {
+      "main": [
+        [
+          {
+            "node": "IF Falha Definitiva",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Falha Definitiva": {
+      "main": [
+        [
+          {
+            "node": "Postgres Persistir DLQ",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Postgres Persistir DLQ": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request Alerta Critico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
