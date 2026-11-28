@@ -1,0 +1,25 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-n8n}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD before starting}
+      POSTGRES_DB: ${DB_NAME:-n8n_resilience}
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./infra/init_dlq.sql:/docker-entrypoint-initdb.d/01_init_dlq.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-n8n} -d ${DB_NAME:-n8n_resilience}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  chaos-api:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - ./infra:/app:ro
+    command: python3 chaos_api.py
+    ports:
+      - "8000:8000"
